@@ -83,6 +83,15 @@ export function registerSettings() {
             default: true,
             onChange: () => ui.ARGON.refresh(),
         },
+        rules2024: {
+            name: game.i18n.localize("enhancedcombathud-dnd5e.settings.rules2024.name"),
+            hint: game.i18n.localize("enhancedcombathud-dnd5e.settings.rules2024.hint"),
+            scope: "world",
+            config: true,
+            type: Boolean,
+            default: false,
+            onChange: () => ui.ARGON.refresh(),
+        },
     };
 
     registerSettingsArray(settings);
