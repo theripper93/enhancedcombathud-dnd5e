@@ -9,6 +9,10 @@
             }
         },
         "settings": {
+            "rules2024": {
+                "name": "Use 2024 Rules",
+                "hint": "Adds the 2024 actions (Help, Influence, Search, Study, Utilize) to the Action panel and applies the 2024 rules to the built-in actions: Hide rolls Stealth and grants Invisible on 15 or higher, until you attack or cast a spell with a Verbal component; Disengage marks you until the end of your turn."
+            },
             "switchEquip": {
                 "name": "Auto Equip",
                 "hint": "Automatically equip/unequip items when switching sets"
@@ -110,7 +114,30 @@
                 "will": ""
             }
         },
+        "effects": {
+            "disengaged": "Disengaged"
+        },
         "items": {
+            "help": {
+                "name": "Help",
+                "desc": "<p>You aid another creature. Either give an ally Advantage on its next attack roll against one enemy within 5 feet of you, or pick a skill or tool you are proficient with and give one ally who can hear or see you Advantage on its next check with it. The benefit is lost if it isn't used before the start of your next turn.</p>"
+            },
+            "influence": {
+                "name": "Influence",
+                "desc": "<p>You try to get a monster to do something. Willing monsters simply agree and hostile ones refuse; for an indifferent one you make a Charisma (Deception, Intimidation, Performance, or Persuasion) check, or a Wisdom (Animal Handling) check for a Beast or Monstrosity. The DC is usually 15 or the monster's Intelligence score, whichever is higher. On a failure you must wait 24 hours before trying the same request again.</p>"
+            },
+            "search": {
+                "name": "Search",
+                "desc": "<p>You look for something that isn't obvious and make a Wisdom check: Insight to read a creature's mood or intent, Medicine to work out an ailment or cause of death, Perception to spot a concealed creature or object, or Survival to follow tracks or find food.</p>"
+            },
+            "study": {
+                "name": "Study",
+                "desc": "<p>You recall or work out information and make an Intelligence check: Arcana for spells, magic items and planes, History for past events and people, Investigation for clues and traps, Nature for terrain, plants and animals, or Religion for deities, rites and holy symbols.</p>"
+            },
+            "utilize": {
+                "name": "Utilize",
+                "desc": "<p>You use a nonmagical object that takes an action to operate, such as unlocking a door, pulling a lever, or lighting a lantern. Some magic items also call for this action.</p>"
+            },
             "disengage": {
                 "name": "Disengage",
                 "desc": "<p>If you take the Disengage action, your movement doesn't provoke opportunity attacks for the rest of the turn.</p>"

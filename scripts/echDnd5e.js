@@ -1,5 +1,6 @@
 import { MODULE_ID } from "./main.js";
 import { getSetting } from "./settings.js";
+import { ECHItems2024, register2024Items, isRules2024, rollHide, applyDisengaged } from "./rules2024.js";
 
 const ECHItems = {};
 
@@ -19,6 +20,7 @@ export function initConfig() {
     Hooks.on("argonInit", (CoreHUD) => {
         if (game.system.id !== "dnd5e") return;
         registerItems();
+        register2024Items();
         setExplodeItemActivities();
         const ARGON = CoreHUD.ARGON;
 
@@ -107,6 +109,7 @@ export function initConfig() {
             itemTypes,
             mainBarFeatures,
             ECHItems,
+            ECHItems2024,
         };
 
         Hooks.callAll("enhanced-combat-hud.dnd5e.initConfig", { actionTypes, itemTypes, ECHItems });
@@ -402,6 +405,21 @@ export function initConfig() {
                 super(...args);
             }
 
+            getConditionLevel(status) {
+                const max = CONFIG.DND5E.conditionTypes[status.id]?.levels;
+                if (!Number.isFinite(max)) return null;
+                const value = this.actor.effects.get(dnd5e.utils.staticID(`dnd5e${status.id}`))?.system.level ?? 0;
+                return { value, max };
+            }
+
+            async changeCondition(status, delta) {
+                const level = this.getConditionLevel(status);
+                if (!level) return super.changeCondition(status, delta);
+                const target = Math.clamp(level.value + delta, 0, level.max);
+                if (target === level.value) return;
+                return this.actor.toggleStatusEffect(status.id, { levels: target - level.value });
+            }
+
             get categories() {
                 const abilities = this.actor.system.abilities;
                 const skills = this.actor.system.skills;
@@ -411,9 +429,17 @@ export function initConfig() {
                     if (value >= 0) return `+${value}`;
                     return value;
                 };
-
+                
                 const abilitiesButtons = Object.keys(abilities).map((ability) => {
                     const abilityData = abilities[ability];
+
+                    let checkBonus;
+                    if (foundry.utils.isNewerVersion(game.system.version, "6.0.0")) {
+                        checkBonus = abilityData.check?.bonus;
+                    } else {
+                        checkBonus = abilityData.checkBonus;
+                    }
+
                     return new DND5eDrawerButton(
                         [
                             {
@@ -421,7 +447,7 @@ export function initConfig() {
                                 onClick: (event) => this.actor.rollAbilityCheck({ ability, event }),
                             },
                             {
-                                label: addSign(abilityData.mod + (abilityData.checkBonus || 0)),
+                                label: addSign(abilityData.mod + (checkBonus || 0)),
                                 onClick: (event) => this.actor.rollAbilityCheck({ ability, event }),
                             },
                             {
@@ -573,7 +599,7 @@ export function initConfig() {
                 const showSpecialActions = game.settings.get(MODULE_ID, "showSpecialActions");
                 const buttons = [];
                 if (showSpecialActions) {
-                    buttons.push(...[new DND5eItemButton({ item: null, isWeaponSet: true, isPrimary: true }), new ARGON.MAIN.BUTTONS.SplitButton(new DND5eSpecialActionButton(specialActions[0]), new DND5eSpecialActionButton(specialActions[1])), ...spellButton, new DND5eButtonPanelButton({ type: "feat", items: featItems, color: 0 }), new ARGON.MAIN.BUTTONS.SplitButton(new DND5eSpecialActionButton(specialActions[2]), new DND5eSpecialActionButton(specialActions[3])), new ARGON.MAIN.BUTTONS.SplitButton(new DND5eSpecialActionButton(specialActions[4]), new DND5eSpecialActionButton(specialActions[5])), new DND5eButtonPanelButton({ type: "consumable", items: consumableItems, color: 0 })]);
+                    buttons.push(...[new DND5eItemButton({ item: null, isWeaponSet: true, isPrimary: true }), new ARGON.MAIN.BUTTONS.SplitButton(new DND5eSpecialActionButton(specialActions[0]), new DND5eSpecialActionButton(specialActions[1])), ...spellButton, new DND5eButtonPanelButton({ type: "feat", items: featItems, color: 0 }), new ARGON.MAIN.BUTTONS.SplitButton(new DND5eSpecialActionButton(specialActions[2]), new DND5eSpecialActionButton(specialActions[3])), new ARGON.MAIN.BUTTONS.SplitButton(new DND5eSpecialActionButton(specialActions[4]), new DND5eSpecialActionButton(specialActions[5])), ...pairSpecialActions(isRules2024() ? Object.values(ECHItems2024) : []), new DND5eButtonPanelButton({ type: "consumable", items: consumableItems, color: 0 })]);
                 } else {
                     buttons.push(...[new DND5eItemButton({ item: null, isWeaponSet: true, isPrimary: true }), ...spellButton, new DND5eButtonPanelButton({ type: "feat", items: featItems, color: 0 }), new DND5eButtonPanelButton({ type: "consumable", items: consumableItems, color: 0 })]);
                 }
@@ -935,14 +961,6 @@ export function initConfig() {
                 }
             }
 
-            async render(...args) {
-                await super.render(...args);
-                if (this.activity) {
-                    const weapons = this.actor.items.filter((item) => item.consume?.target === this.activity.id);
-                    ui.ARGON.updateItemButtons(weapons);
-                }
-            }
-
             get quantity() {
                 if(!this.item) return null;
                 if (this.item.system.uses?.max) return this.item.system.uses.max - this.item.system.uses.spent;
@@ -1124,12 +1142,22 @@ export function initConfig() {
             }
         }
 
+        const pairSpecialActions = (items) => {
+            const buttons = [];
+            for (let i = 0; i < items.length; i += 2) {
+                const first = new DND5eSpecialActionButton(items[i]);
+                buttons.push(items[i + 1] ? new ARGON.MAIN.BUTTONS.SplitButton(first, new DND5eSpecialActionButton(items[i + 1])) : first);
+            }
+            return buttons;
+        };
+
         class DND5eSpecialActionButton extends ARGON.MAIN.BUTTONS.ActionButton {
             constructor(specialItem) {
                 super();
                 const actorItem = this.actor.items.getName(specialItem.name);
                 this.actorItem = actorItem;
                 this.statusId = specialItem.flags?.statusId?.id;
+                this.specialAction = specialItem.flags?.[MODULE_ID]?.action;
                 this.item =
                     actorItem ??
                     new CONFIG.Item.documentClass(specialItem, {
@@ -1169,14 +1197,19 @@ export function initConfig() {
                     success = true;
                     await game.dfreds.effectInterface.toggleEffect({ effectName: this.label, overlay: false, uuids: [this.actor.uuid] });
                 } else {
+                    const rules2024 = isRules2024();
+                    const hide2024 = rules2024 && this.specialAction === "hide";
+                    if (hide2024 && !(await rollHide(this.actor, event))) return;
                     success = this.actorItem ? await this.activity.use({ event }, { event }) : await this.createChatMessage();
-                    if(this.statusId) {
+                    if (hide2024) success = true;
+                    else if (success && this.statusId) {
                         const status = CONFIG.statusEffects.find(e => e._id === this.statusId);
                         if(status) this.actor.toggleStatusEffect(status.id);
                     }
+                    if (success && rules2024 && this.specialAction === "disengage") await applyDisengaged(this.actor, this.icon);
                 }
                 if (success) {
-                    DND5eItemButton.consumeActionEconomy(this.item);
+                    DND5eItemButton.consumeActionEconomy(this.activity ?? { activation: { type: "action" }, item: this.item });
                 }
             }
 
@@ -1393,6 +1426,9 @@ function registerItems() {
         flags: {
             core: {
                 sourceId: "Item.wyQkeuZkttllAFB1",
+            },
+            [MODULE_ID]: {
+                action: "disengage",
             },
 
             "midi-qol": {
@@ -1623,6 +1659,9 @@ function registerItems() {
         flags: {
             statusId: {
                 id: "dnd5ehiding00000",
+            },
+            [MODULE_ID]: {
+                action: "hide",
             },
             "midi-qol": {
                 onUseMacroName: "",
