@@ -130,7 +130,7 @@ export function initConfig() {
                 if (!item || !item.system) return;
 
                 title = item.name;
-                description = item.system.identified ? item.system.description.value : item.system.description.unidentified ?? item.system.description.value;
+                description = game.user.isGM || item.system.identified !== false ? item.system.description?.value : item.system.unidentified?.description;
                 itemType = item.type;
                 target = item.labels?.target || "-";
                 range = item.labels?.range || "-";
@@ -142,11 +142,11 @@ export function initConfig() {
 
                 switch (itemType) {
                     case "weapon":
-                        subtitle = CONFIG.DND5E.weaponTypes[item.system.weaponType];
+                        subtitle = item.system.type?.label;
                         property = CONFIG.DND5E.itemActionTypes[getActionType(item)];
                         if (property) properties.push(property);
-                        for (let [key, value] of Object.entries(item.system.properties)) {
-                            let prop = value && CONFIG.DND5E.weaponProperties[key] ? CONFIG.DND5E.weaponProperties[key] : undefined;
+                        for (const key of item.system.properties) {
+                            const prop = CONFIG.DND5E.itemProperties[key]?.label;
                             if (prop) properties.push(prop);
                         }
                         break;
@@ -174,6 +174,7 @@ export function initConfig() {
             }
 
             if (description) description = await foundry.applications.ux.TextEditor.implementation.enrichHTML(description, { async: true, relativeTo: item });
+            if (!game.user.isGM && item?.system?.identified === false) return { title, description, subtitle, details: [], properties: [], footerText: "" };
             let details = [];
             if (target || range) {
                 details = [
