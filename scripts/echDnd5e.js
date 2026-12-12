@@ -11,10 +11,10 @@ export function setExplodeItemActivities() {
 
 export function initConfig() {
 
-    Hooks.on("updateItem", (item) => {
+    Hooks.on("updateItem", (item, changed) => {
         if(item.parent !== ui.ARGON._actor || !ui.ARGON.rendered) return;
         ui.ARGON.components.portrait.refresh();
-        if (item.type === "spell") ui.ARGON.refresh();
+        if (item.type === "spell" || foundry.utils.hasProperty(changed, "system.identified")) ui.ARGON.refresh();
     })
 
     Hooks.on("argonInit", (CoreHUD) => {
@@ -40,6 +40,10 @@ export function initConfig() {
             return midiAction;
         };
 
+        const needsIdentification = (activity) => !!activity?.visibility?.requireIdentification && !activity.item.system.identified;
+
+        const getVisibleActivities = (item) => Array.from(item?.system?.activities ?? []).filter((activity) => !needsIdentification(activity));
+
         function expandItemIntoActivities(item) {
             if(explodeItemActivities === "never") return false;
             if(explodeItemActivities === "always") return true;
@@ -51,7 +55,7 @@ export function initConfig() {
             const activities = []
             for(const item of itemList) {
                 if(expandItemIntoActivities(item)) {
-                    activities.push(Array.from(item.system.activities).filter(activity => checkActivationType(activity, activationType) && activity.type !== "cast"));
+                    activities.push(getVisibleActivities(item).filter(activity => checkActivationType(activity, activationType) && activity.type !== "cast"));
                 } else {
                     items.push(item);
                 }
@@ -67,7 +71,7 @@ export function initConfig() {
             if (!itemOrActivity?.system?.activities) {
                 return;
             }
-            for (const activity of Array.from(itemOrActivity.system.activities)) {
+            for (const activity of getVisibleActivities(itemOrActivity)) {
                 if(activationTypes.includes(activity.activation?.type)) return true;
             }
         }
@@ -76,14 +80,15 @@ export function initConfig() {
             if (!item?.system?.activities) {
                 return;
             }
-            return Array.from(item.system.activities)[0]?.activation?.type;
+            return getVisibleActivities(item)[0]?.activation?.type;
         };
 
         const getActionType = (item) => {
+            if (item?.actionType) return item.actionType;
             if (!item?.system?.activities?.size) {
                 return;
             }
-            return Array.from(item.system.activities)[0]?.actionType;
+            return getVisibleActivities(item)[0]?.actionType;
         };
 
         const actionTypes = {
@@ -161,7 +166,7 @@ export function initConfig() {
                         if (item.labels.materials) materialComponents = item.labels.materials;
                         break;
                     case "consumable":
-                        subtitle = CONFIG.DND5E.consumableTypes[item.system.consumableType];
+                        subtitle = item.system.type?.label;
                         property = CONFIG.DND5E.itemActionTypes[getActionType(item)];
                         if (property) properties.push(property);
                         break;
@@ -863,7 +868,7 @@ export function initConfig() {
 
             get activity() {
                 if (this.isActivity) return this._item;
-                return Array.from(this._item.system.activities)[0];
+                return getVisibleActivities(this._item)[0];
             }
 
             get hasTooltip() {
@@ -872,7 +877,7 @@ export function initConfig() {
 
             get ranges() {
                 const activity = this.activity;
-                const touchRange = activity.range.units == "touch" ? canvas?.scene?.grid?.distance : null;
+                const touchRange = activity?.range?.units == "touch" ? canvas?.scene?.grid?.distance : null;
                 return {
                     normal: activity?.range?.value ?? touchRange,
                     long: activity?.range?.long ?? null,
@@ -887,10 +892,10 @@ export function initConfig() {
             get targets() {
                 const activity = this.activity;
                 const validTargets = ["creature", "ally", "enemy"];
-                const actionType = activity.actionType;
-                const affects = activity.target?.affects ?? {};
+                const actionType = activity?.actionType;
+                const affects = activity?.target?.affects ?? {};
                 const targetType = affects.type;
-                if (!activity.target?.template?.units && validTargets.includes(targetType)) {
+                if (!activity?.target?.template?.units && validTargets.includes(targetType)) {
                     return affects.count ?? 1;
                 } else if (validTargets.includes(targetType) && affects.count) {
                     return affects.count;
@@ -901,6 +906,7 @@ export function initConfig() {
             }
 
             get visible() {
+                if (this.isActivity && needsIdentification(this._item)) return false;
                 if (!this._isWeaponSet) return super.visible;
                 const isReaction = this.parent instanceof DND5eReactionActionPanel;
                 const isMelee = this.activity?.actionType === "mwak";
@@ -911,7 +917,9 @@ export function initConfig() {
             }
 
             async getTooltipData() {
-                const tooltipData = this.isActivity ? await getTooltipDetails({...this.item, ...this.activity, name: this.label}) : await getTooltipDetails(this.item);
+                const { item, activity } = this;
+                const type = ["weapon", "consumable"].includes(item?.type) ? item.type : activity?.type;
+                const tooltipData = this.isActivity ? await getTooltipDetails({...item, ...activity, name: this.label, type, actionType: activity?.actionType}) : await getTooltipDetails(item);
                 tooltipData.propertiesLabel = "enhancedcombathud-dnd5e.tooltip.properties.name";
                 return tooltipData;
             }
