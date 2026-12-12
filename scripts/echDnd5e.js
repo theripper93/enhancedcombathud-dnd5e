@@ -571,6 +571,10 @@ export function initConfig() {
                 return "DND5E.Action";
             }
 
+            get colorScheme() {
+                return 0;
+            }
+
             get maxActions() {
                 return this.actor?.inCombat ? 1 : null;
             }
@@ -615,6 +619,10 @@ export function initConfig() {
 
             get label() {
                 return "DND5E.BonusAction";
+            }
+
+            get colorScheme() {
+                return 1;
             }
 
             get maxActions() {
@@ -664,6 +672,10 @@ export function initConfig() {
                 return "DND5E.Reaction";
             }
 
+            get colorScheme() {
+                return 3;
+            }
+
             get maxActions() {
                 return this.actor?.inCombat ? 1 : null;
             }
@@ -710,6 +722,10 @@ export function initConfig() {
 
             get label() {
                 return "DND5E.Special";
+            }
+
+            get colorScheme() {
+                return 2;
             }
 
             get maxActions() {
@@ -906,7 +922,6 @@ export function initConfig() {
                 if(!this.isActivity) return this.item.use({event, legacy: false}, {event});
                 const used = await this.activity.use({event, legacy: false}, {event});
                 if (used) {
-                    DND5eItemButton.consumeActionEconomy(this.activity);
                     const useOtherItem = this.activity?.consumption?.targets?.find(t => t.type === "itemUses");
                     if (useOtherItem) {
                         const otherItem = this.actor.items.get(useOtherItem.target);
@@ -979,6 +994,10 @@ export function initConfig() {
                 return null;
             }
         }
+
+        Hooks.on("dnd5e.postUseActivity", (activity) => {
+            if (ui.ARGON?._actor && activity.actor === ui.ARGON._actor) DND5eItemButton.consumeActionEconomy(activity);
+        });
 
         class DND5eButtonPanelButton extends ARGON.MAIN.BUTTONS.ButtonPanelButton {
             constructor({ type, items, color }) {
