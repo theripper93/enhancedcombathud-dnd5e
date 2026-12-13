@@ -4,6 +4,62 @@ import { ECHItems2024, register2024Items, isRules2024, rollHide, applyDisengaged
 
 const ECHItems = {};
 
+/**
+ * Build weapon sets for a player character from its inventory.
+ * Set 1: main weapon (equipped first) with a shield or light off-hand.
+ * Set 2: ranged weapon, else a thrown weapon, else another weapon.
+ * Set 3: the next unused weapon.
+ * @returns {Record<string, {primary: string|null, secondary: string|null}>} item UUIDs per set
+ */
+function buildCharacterWeaponSets(actor) {
+    const RANGED_TYPES = ["simpleR", "martialR"];
+    const LOW_PRIORITY_TYPES = ["natural", "improv"];
+    const hasProp = (item, prop) => item.system.properties?.has?.(prop) ?? false;
+    const isRanged = (item) => RANGED_TYPES.includes(item.system.type?.value);
+    const isTwoHanded = (item) => hasProp(item, "two");
+    const isLight = (item) => hasProp(item, "lig");
+    const isEquipped = (item) => !!item.system.equipped;
+    const rank = (a, b) => isEquipped(b) - isEquipped(a) || LOW_PRIORITY_TYPES.includes(a.system.type?.value) - LOW_PRIORITY_TYPES.includes(b.system.type?.value) || (a.sort ?? 0) - (b.sort ?? 0);
+
+    const weapons = actor.items.filter((item) => item.type === "weapon" && item.system.type?.value !== "siege").sort(rank);
+    const shields = actor.items.filter((item) => item.type === "equipment" && item.system.type?.value === "shield").sort(rank);
+    const used = new Set();
+
+    const pickOffhand = (primary) => {
+        if (!primary || isTwoHanded(primary)) return null;
+        const candidates = [...shields];
+        if (isLight(primary) && !isRanged(primary)) {
+            candidates.push(...weapons.filter((w) => !used.has(w) && w !== primary && isLight(w) && !isRanged(w)));
+        }
+        // Equipped first, shields before weapons on a tie (shields are pushed first and sort is stable)
+        candidates.sort((a, b) => isEquipped(b) - isEquipped(a));
+        return candidates[0] ?? null;
+    };
+
+    const makeSet = (primary) => {
+        if (!primary) return { primary: null, secondary: null };
+        used.add(primary);
+        const secondary = pickOffhand(primary);
+        if (secondary?.type === "weapon") used.add(secondary);
+        return { primary: primary.uuid, secondary: secondary?.uuid ?? null };
+    };
+
+    const unused = () => weapons.filter((w) => !used.has(w));
+    const firstMatch = (...predicates) => {
+        for (const predicate of predicates) {
+            const found = unused().find(predicate);
+            if (found) return found;
+        }
+        return null;
+    };
+
+    const set1 = makeSet(firstMatch((w) => isEquipped(w) && !isRanged(w), isEquipped, (w) => !isRanged(w), () => true));
+    const set2 = makeSet(firstMatch(isRanged, (w) => hasProp(w, "thr"), () => true));
+    const set3 = makeSet(firstMatch(() => true));
+
+    return { 1: set1, 2: set2, 3: set3 };
+}
+
 let explodeItemActivities;
 export function setExplodeItemActivities() {
     explodeItemActivities = getSetting("explodeItemActivities");
@@ -1307,7 +1363,34 @@ export function initConfig() {
                 };
             }
 
+            static _autoCreating = new Map();
+
+            async _autoCreateSets() {
+                const actor = this.actor;
+                if (actor.type !== "character" || actor.flags?.dnd5e?.isPolymorphed || !actor.isOwner) return;
+                const pending = DND5eWeaponSets._autoCreating.get(actor.uuid);
+                if (pending) return pending;
+                if (actor.getFlag(MODULE_ID, "weaponSetsAutoCreated")) return;
+                const existing = actor.getFlag("enhancedcombathud", "weaponSets") || {};
+                const hasAnySet = Object.values(existing).some((slots) => slots?.primary || slots?.secondary);
+                if (hasAnySet) return;
+                const sets = buildCharacterWeaponSets(actor);
+                const created = Object.values(sets).some((slots) => slots.primary || slots.secondary);
+                // Nothing to equip yet: leave the actor unmarked so it is retried once it has weapons
+                if (!created) return;
+                const promise = actor
+                    .update({
+                        "flags.enhancedcombathud.weaponSets": sets,
+                        [`flags.${MODULE_ID}.weaponSetsAutoCreated`]: true,
+                    })
+                    .catch((error) => console.error("Argon dnd5e | Failed to auto-create weapon sets", error))
+                    .finally(() => DND5eWeaponSets._autoCreating.delete(actor.uuid));
+                DND5eWeaponSets._autoCreating.set(actor.uuid, promise);
+                return promise;
+            }
+
             async _getSets() {
+                await this._autoCreateSets();
                 const isTransformed = this.actor.flags?.dnd5e?.isPolymorphed;
 
                 const sets = isTransformed ? await this.getDefaultSets() : foundry.utils.mergeObject(await this.getDefaultSets(), foundry.utils.deepClone(this.actor.getFlag("enhancedcombathud", "weaponSets") || {}));
