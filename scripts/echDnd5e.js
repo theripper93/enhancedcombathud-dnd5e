@@ -1281,11 +1281,7 @@ export function initConfig() {
             async createChatMessage() {
                 return await ChatMessage.create({
                     user: game.user,
-                    speaker: {
-                        actor: this.actor,
-                        token: this.actor.token,
-                        alias: this.actor.name,
-                    },
+                    speaker: ChatMessage.getSpeaker({ actor: this.actor, token: this.token?.document ?? this.actor.token }),
                     content: `
                     <div class="dnd5e2 chat-card item-card" data-display-challenge="">
 
